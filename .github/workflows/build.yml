@@ -1,0 +1,56 @@
+name: Build Noni Skin Studio APK
+
+on:
+workflow_dispatch:
+push:
+branches:
+- main
+
+permissions:
+contents: read
+
+jobs:
+build:
+runs-on: ubuntu-latest
+
+steps:
+  - name: Checkout Repository
+    uses: actions/checkout@v4
+
+  - name: Setup Java 17
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '17'
+
+  - name: Extract Source ZIP
+    run: |
+      ZIP_FILE="NoniSkinStudio-v0.1.0-source.zip"
+
+      if [ ! -f "$ZIP_FILE" ]; then
+        echo "Source ZIP tidak ditemukan!"
+        exit 1
+      fi
+
+      mkdir -p build-source
+      unzip -o "$ZIP_FILE" -d build-source
+
+      echo "Isi hasil ekstraksi:"
+      ls -la build-source
+
+  - name: Setup Gradle
+    uses: gradle/actions/setup-gradle@v4
+    with:
+      gradle-version: '8.9'
+
+  - name: Build Debug APK
+    working-directory: build-source/NoniSkinStudio
+    run: gradle assembleDebug --no-daemon
+
+  - name: Upload APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: NoniSkinStudio-APK
+      path: build-source/NoniSkinStudio/app/build/outputs/apk/debug/*.apk
+      if-no-files-found: error
+      retention-days: 14
