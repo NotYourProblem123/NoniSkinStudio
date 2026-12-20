@@ -27,36 +27,54 @@ jobs:
           mkdir -p build-source
           unzip -o NoniSkinStudio-v0.1.0-source.zip -d build-source
 
-      - name: Fix JVM Target Mismatch
-        working-directory: build-source/NoniSkinStudio
+      - name: Fix JVM Target & Kotlin Nullability
         run: |
-          echo "=== SEBELUM PATCH ==="
-          grep -rnE "compileOptions|sourceCompatibility|targetCompatibility|jvmTarget|jvmToolchain" --include="build.gradle*" . || true
-
-          find . -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -exec sed -i \
+          # 1. Samakan JVM target ke 17
+          find build-source -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -exec sed -i \
             -e 's/JavaVersion\.VERSION_1_8/JavaVersion.VERSION_17/g' \
             -e 's/sourceCompatibility[[:space:]]*=[[:space:]]*1\.8/sourceCompatibility = 17/g' \
             -e 's/sourceCompatibility[[:space:]]*=[[:space:]]*"1\.8"/sourceCompatibility = "17"/g' \
             -e "s/sourceCompatibility[[:space:]]*=[[:space:]]*'1\.8'/sourceCompatibility = '17'/g" \
-            -e 's/sourceCompatibility[[:space:]]\+1\.8/sourceCompatibility 17/g' \
             -e 's/targetCompatibility[[:space:]]*=[[:space:]]*1\.8/targetCompatibility = 17/g' \
             -e 's/targetCompatibility[[:space:]]*=[[:space:]]*"1\.8"/targetCompatibility = "17"/g' \
             -e "s/targetCompatibility[[:space:]]*=[[:space:]]*'1\.8'/targetCompatibility = '17'/g" \
-            -e 's/targetCompatibility[[:space:]]\+1\.8/targetCompatibility 17/g' \
             -e 's/jvmTarget[[:space:]]*=[[:space:]]*"1\.8"/jvmTarget = "17"/g' \
             -e "s/jvmTarget[[:space:]]*=[[:space:]]*'1\.8'/jvmTarget = '17'/g" \
-            -e 's/jvmTarget\.set(JvmTarget\.JVM_1_8)/jvmTarget.set(JvmTarget.JVM_17)/g' \
             -e 's/JvmTarget\.JVM_1_8/JvmTarget.JVM_17/g' \
             -e 's/jvmToolchain(8)/jvmToolchain(17)/g' \
             {} +
 
-          touch gradle.properties
-          if ! grep -q "kotlin.jvm.target.validation.mode" gradle.properties; then
-            echo "kotlin.jvm.target.validation.mode=warning" >> gradle.properties
-          fi
+          touch build-source/NoniSkinStudio/gradle.properties
+          grep -q "kotlin.jvm.target.validation.mode" build-source/NoniSkinStudio/gradle.properties || \
+            echo "kotlin.jvm.target.validation.mode=warning" >> build-source/NoniSkinStudio/gradle.properties
 
-          echo "=== SESUDAH PATCH ==="
-          grep -rnE "compileOptions|sourceCompatibility|targetCompatibility|jvmTarget|jvmToolchain" --include="build.gradle*" . || true
+          # 2. Patch MainActivity.kt (Nullable OutputStream & InputStream)
+          python3 - << 'PYEOF'
+          import glob, re
+
+          files = glob.glob("build-source/**/MainActivity.kt", recursive=True)
+          for path in files:
+              with open(path, "r", encoding="utf-8") as f:
+                  code = f.read()
+
+              # Fix openOutputStream nullable di exportSkin()
+              code = re.sub(
+                  r"contentResolver\.openOutputStream\(uri\)\.use\s*\{\s*out\s*->\s*bmp\.compress\(Bitmap\.CompressFormat\.PNG,\s*100,\s*out\)\s*\}",
+                  "(contentResolver.openOutputStream(uri) ?: error(\"Storage unavailable\")).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }",
+                  code
+              )
+
+              # Pengaman tambahan untuk openInputStream di importSkin()
+              code = re.sub(
+                  r"contentResolver\.openInputStream\(uri\)\.use\s*\{\s*stream\s*->",
+                  "(contentResolver.openInputStream(uri) ?: error(\"Cannot open input stream\")).use { stream ->",
+                  code
+              )
+
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(code)
+              print(f"Patched: {path}")
+          PYEOF
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
