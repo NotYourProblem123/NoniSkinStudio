@@ -1,10 +1,6 @@
-name: Build Noni Skin Studio APK
+name: Noni Skin Studio APK Build
 
-"on":
-workflow_dispatch:
-push:
-branches:
-- main
+on: [push, workflow_dispatch]
 
 permissions:
 contents: read
@@ -14,7 +10,7 @@ build:
 runs-on: ubuntu-latest
 
 steps:
-  - name: Checkout Repository
+  - name: Checkout
     uses: actions/checkout@v4
 
   - name: Setup Java
@@ -23,24 +19,28 @@ steps:
       distribution: temurin
       java-version: '17'
 
-  - name: Extract Source ZIP
+  - name: Extract ZIP
     run: |
       mkdir -p build-source
       unzip -o NoniSkinStudio-v0.1.0-source.zip -d build-source
-      find build-source -name settings.gradle -o -name settings.gradle.kts
+
+  - name: Locate Gradle Project
+    run: |
+      PROJECT_FILE=$(find build-source -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+      if [ -z "$PROJECT_FILE" ]; then
+        echo "ERROR: Gradle project not found"
+        find build-source -maxdepth 4 -type f | head -100
+        exit 1
+      fi
+      echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
 
   - name: Setup Gradle
     uses: gradle/actions/setup-gradle@v4
+    with:
+      gradle-version: '8.9'
 
-  - name: Build APK
-    run: |
-      PROJECT_DIR=$(dirname "$(find build-source -name settings.gradle -o -name settings.gradle.kts | head -n 1)")
-      if [ -z "$PROJECT_DIR" ]; then
-        echo "Gradle project not found"
-        exit 1
-      fi
-      cd "$PROJECT_DIR"
-      gradle assembleDebug --no-daemon
+  - name: Build Debug APK
+    run: gradle -p "$PROJECT_DIR" assembleDebug --no-daemon
 
   - name: Upload APK
     uses: actions/upload-artifact@v4
