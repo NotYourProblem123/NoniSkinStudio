@@ -1,6 +1,6 @@
 name: Build Noni Skin Studio APK
 
-on:
+"on":
 workflow_dispatch:
 push:
 branches:
@@ -17,7 +17,7 @@ steps:
   - name: Checkout Repository
     uses: actions/checkout@v4
 
-  - name: Setup Java 17
+  - name: Setup Java
     uses: actions/setup-java@v4
     with:
       distribution: temurin
@@ -25,32 +25,26 @@ steps:
 
   - name: Extract Source ZIP
     run: |
-      ZIP_FILE="NoniSkinStudio-v0.1.0-source.zip"
-
-      if [ ! -f "$ZIP_FILE" ]; then
-        echo "Source ZIP tidak ditemukan!"
-        exit 1
-      fi
-
       mkdir -p build-source
-      unzip -o "$ZIP_FILE" -d build-source
-
-      echo "Isi hasil ekstraksi:"
-      ls -la build-source
+      unzip -o NoniSkinStudio-v0.1.0-source.zip -d build-source
+      find build-source -name settings.gradle -o -name settings.gradle.kts
 
   - name: Setup Gradle
     uses: gradle/actions/setup-gradle@v4
-    with:
-      gradle-version: '8.9'
 
-  - name: Build Debug APK
-    working-directory: build-source/NoniSkinStudio
-    run: gradle assembleDebug --no-daemon
+  - name: Build APK
+    run: |
+      PROJECT_DIR=$(dirname "$(find build-source -name settings.gradle -o -name settings.gradle.kts | head -n 1)")
+      if [ -z "$PROJECT_DIR" ]; then
+        echo "Gradle project not found"
+        exit 1
+      fi
+      cd "$PROJECT_DIR"
+      gradle assembleDebug --no-daemon
 
   - name: Upload APK
     uses: actions/upload-artifact@v4
     with:
       name: NoniSkinStudio-APK
-      path: build-source/NoniSkinStudio/app/build/outputs/apk/debug/*.apk
+      path: build-source/**/app/build/outputs/apk/debug/*.apk
       if-no-files-found: error
-      retention-days: 14
